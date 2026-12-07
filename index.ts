@@ -1,3 +1,5 @@
+import DOMPurify from 'dompurify';
+
 /**
  * Configuration options for the Rescue instance.
  */
@@ -199,13 +201,13 @@ class Rescue {
     return (
       !!element.name &&
       !element.disabled &&
-      !(element instanceof HTMLInputElement && element.type === 'file') &&
+      !(element instanceof HTMLInputElement && ['file', 'password'].includes(element.type)) &&
       !element.hasAttribute('data-no-rescue')
     );
   }
 
   private _serializeForm() {
-    const data: DraftData = {};
+    const data: DraftData = Object.create(null);
     const processedChoiceGroups = new Set<string>();
 
     for (const element of Array.from(this.form.elements)) {
@@ -357,7 +359,7 @@ class Rescue {
       for (const name in data) {
         if (!Object.prototype.hasOwnProperty.call(data, name)) continue;
 
-        const namedControls = this._getNamedControls(name);
+        const namedControls = this._getNamedControls(name).filter((control) => this._shouldSerializeControl(control));
         const elementsToTrigger: HTMLElement[] = [];
 
         if (namedControls.length > 0) {
@@ -394,9 +396,11 @@ class Rescue {
           continue;
         }
 
-        const customElement = this.form.querySelector(`[data-rescue-content="${name}"]`);
+        const customElement = Array.from(this.form.querySelectorAll('[data-rescue-content]')).find(
+          (element) => element.getAttribute('data-rescue-content') === name && !element.hasAttribute('data-no-rescue'),
+        );
         if (customElement) {
-          customElement.innerHTML = String(data[name] ?? '');
+          customElement.innerHTML = DOMPurify.sanitize(String(data[name] ?? ''), { USE_PROFILES: { html: true } });
           customElement.dispatchEvent(new Event('input', { bubbles: true }));
           customElement.dispatchEvent(new Event('change', { bubbles: true }));
         }
